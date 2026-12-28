@@ -9,7 +9,7 @@ local LEVELS = { debug = 1, info = 2, warn = 3, error = 4 }
 
 local state = {
     level = LEVELS.info,
-    sink = nil,       -- function(levelName, message)
+    sink = nil,
     history = {},
     historyMax = 200,
 }
@@ -38,17 +38,13 @@ local function emit(levelName, ...)
         table.remove(state.history, 1)
     end
 
-    if levelName == "debug" then
-        -- 조용히. sink가 있으면 위에서 이미 처리됨.
-    else
+    if levelName ~= "debug" then
         warn(line)
     end
 end
 
 function Logger.setLevel(name)
-    if LEVELS[name] then
-        state.level = LEVELS[name]
-    end
+    if LEVELS[name] then state.level = LEVELS[name] end
 end
 
 function Logger.setSink(sink)
@@ -64,7 +60,6 @@ function Logger.info(...)  emit("info", ...) end
 function Logger.warn(...)  emit("warn", ...) end
 function Logger.error(...) emit("error", ...) end
 
--- ctx.log로 꽂을 수 있는 facade. 모듈은 이걸 통해 로그를 남긴다.
 function Logger.facade()
     return {
         debug = Logger.debug,
