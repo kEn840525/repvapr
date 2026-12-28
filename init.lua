@@ -2,6 +2,11 @@
 -- RepV4 init.lua — repvape 패턴 기반.
 -- commits API -> SHA -> tree API -> 변경 파일만 raw(SHA 경로)로 다운로드.
 -- 프로필 보호: profiles/default.json만 레포에서 갱신. 사용자 프로필은 로컬 전용.
+-- 신뢰 모델: HTTPS + commit SHA pinning. (B안)
+--   raw.githubusercontent.com/<repo>/<commit-SHA>/<path>는 커밋 고정 URL이라
+--   브랜치가 바뀌어도 같은 바이트를 반환한다. HTTPS가 전송 무결성을 보장한다.
+--   SHA-256 파일별 digest는 GitHub API가 노출하지 않으므로 별도 서명 파일이
+--   없는 한 검증 대상이 아니다.
 
 if not game:IsLoaded() then game.Loaded:Wait() end
 
@@ -13,6 +18,32 @@ local isfile = isfile or function(file)
     local ok, res = pcall(readfile, file)
     return ok and res ~= nil and res ~= ""
 end
+
+-- 파일시스템 API 가드. 모바일 executor에서 누락 가능.
+local hasListfiles = type(listfiles) == "function"
+local hasIsfolder = type(isfolder) == "function"
+local hasMakefolder = type(makefolder) == "function"
+
+local function safeIsfolder(path)
+    if not hasIsfolder then return nil end
+    local ok, res = pcall(isfolder, path)
+    if ok then return res == true end
+    return nil
+end
+
+local function safeMakefolder(path)
+    if not hasMakefolder then return false end
+    local ok, res = pcall(makefolder, path)
+    return ok
+end
+
+local function safeListfiles(path)
+    if not hasListfiles then return nil end
+    local ok, res = pcall(listfiles, path)
+    if ok and type(res) == "table" then return res end
+    return nil
+end
+
 local HttpService = cloneref(game:GetService("HttpService"))
 
 local REPO = "kEn840525/repV4"
@@ -23,7 +54,10 @@ local function EnsureFolders(filePath)
     local current = ""
     for i = 1, #parts - 1 do
         current = (current == "" and parts[i]) or (current .. "/" .. parts[i])
-        if not isfolder(current) then makefolder(current) end
+        local exists = safeIsfolder(current)
+        if exists == false or exists == nil then
+            safeMakefolder(current)
+        end
     end
 end
 
@@ -59,7 +93,10 @@ for _, folder in ipairs({
     Directory .. "/assets",
     Directory .. "/profiles",
 }) do
-    if not isfolder(folder) then makefolder(folder) end
+    local exists = safeIsfolder(folder)
+    if exists == false or exists == nil then
+        safeMakefolder(folder)
+    end
 end
 
 if not (shared.VapeDeveloper or shared.RepDeveloper or shared.repv4dev) then
@@ -78,8 +115,11 @@ if not (shared.VapeDeveloper or shared.RepDeveloper or shared.repv4dev) then
         end
     end
 
+    -- listfiles 가드: 미지원 executor에서 부팅 즉사 방지.
+    local dirFiles = safeListfiles(Directory)
+    local fileCount = dirFiles and #dirFiles or 0
     local NewUser = not isfile(Directory .. "/commit.txt")
-        or #listfiles(Directory) < 4
+        or fileCount < 4
         or not isfile(Directory .. "/main.lua")
 
     if Commit and (NewUser or readfile(Directory .. "/commit.txt") ~= Commit) then
