@@ -171,10 +171,10 @@ if not okRegistry then
 end
 if type(ModuleRegistry) ~= "table"
     or type(ModuleRegistry.loadAll) ~= "function" then
-    fail("registry", "missing loadAll(modules)")
+    fail("registry", "missing loadAll(modules, ctx)")
 end
 local okLoad, modules = pcall(
-    ModuleRegistry.loadAll, adapter.modules or {})
+    ModuleRegistry.loadAll, adapter.modules or {}, ctx)
 if not okLoad then
     fail("registry.loadAll", modules)
 end
