@@ -60,6 +60,29 @@ function Context.new(options, loader)
     -- 실행 환경 감지 (executor capability)
     ctx.capabilities = load("src.core.capabilities")
 
+    -- executor 호환 계층 (파일/로드/cloneref 등 API 가드)
+    ctx.compat = load("src.core.compat", {
+        cloneref = function(ref) return ref end,
+        isfile = function(p)
+            local ok, r = pcall(readfile, p)
+            return ok and r ~= nil and r ~= ""
+        end,
+        isfolder = function() return false end,
+        listfiles = function() return nil end,
+        readfile = function(p)
+            local ok, r = pcall(readfile, p)
+            if ok then return r end
+            return nil
+        end,
+        writefile = function(p, c)
+            return pcall(writefile, p, c)
+        end,
+        loadstring = loadstring,
+        getgenv = function() return shared end,
+        getrenv = function() return _G end,
+        queueOnTeleport = function() return false end,
+    })
+
     -- 서비스
     ctx.storage    = load("src.services.storage")
     ctx.http       = load("src.services.http")
@@ -70,10 +93,12 @@ function Context.new(options, loader)
 
     -- 로거: 실패 시 no-op으로 대체
     ctx.log = load("src.diagnostics.logger", {
-        debug = function() end,
-        info  = function() end,
-        warn  = function() end,
-        error = function() end,
+        debug    = function() end,
+        info     = function() end,
+        warn     = function() end,
+        error    = function() end,
+        setLevel = function() end,
+        setSink  = function() end,
     })
 
     -- 설정 / 프로필
