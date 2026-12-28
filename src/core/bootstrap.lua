@@ -131,6 +131,56 @@ local function fail(stage, err)
         stage, tostring(err)), 0)
 end
 
+-- ── 0. compat (executor 호환 계층) ──────────────────────────────
+-- 로드 실패해도 부팅은 계속한다. 최소 fallback을 ctx.compat에 꽂는다.
+bundlePause()
+local Compat
+do
+    local okCompat, result = pcall(customRequire, "src.core.compat")
+    if okCompat and type(result) == "table" then
+        Compat = result
+    else
+        warn("[RepV4] bootstrap: compat unavailable, using minimal fallback ("
+            .. tostring(result) .. ")")
+        Compat = {
+            cloneref = function(ref) return ref end,
+            wait = waitFn,
+            spawn = function(fn, ...) return fn(...) end,
+            delay = function(_, fn, ...) return fn(...) end,
+            getgenv = function() return shared end,
+            getrenv = function() return _G end,
+            isfile = fileExists,
+            isfolder = function(p)
+                if isfolder then
+                    local ok, r = pcall(isfolder, p)
+                    if ok then return r == true end
+                end
+                return false
+            end,
+            listfiles = function(p)
+                if listfiles then
+                    local ok, r = pcall(listfiles, p)
+                    if ok and type(r) == "table" then return r end
+                end
+                return nil
+            end,
+            readfile = function(p)
+                local ok, r = pcall(readfile, p)
+                if ok then return r end
+                return nil
+            end,
+            writefile = function(p, c)
+                local ok = pcall(writefile, p, c)
+                return ok
+            end,
+            loadstring = loadstring,
+            queueOnTeleport = function() return false end,
+            summary = function() return {} end,
+        }
+    end
+end
+shared.repv4compat = Compat
+
 -- ── 1. context ──────────────────────────────────────────────────
 bundlePause()
 local okContext, Context = pcall(customRequire, "src.core.context")
@@ -141,6 +191,7 @@ if type(Context) ~= "table" or type(Context.new) ~= "function" then
     fail("context", "src.core.context must expose .new(options, loader)")
 end
 local ctx = Context.new(Options, customRequire)
+ctx.compat = Compat
 
 -- ── 2. 게임 어댑터 (fallback 포함) ──────────────────────────────
 bundlePause()
